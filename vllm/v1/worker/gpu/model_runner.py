@@ -2329,6 +2329,9 @@ class GPUModelRunner(LoRAModelRunnerMixin):
             drafts = input_batch.num_draft_tokens_per_req
             if drafts is not None:
                 rejected = num_rejected.cpu().tolist()
+                if getattr(self, '_live_audit', None) is not None:
+                    self._live_audit.accept(drafts, rejected,
+                        sampler_output.sampled_token_ids.cpu().tolist())
                 for d, r in zip(drafts, rejected):
                     if int(d) > 0:
                         stats['verifications'] += 1
@@ -2421,7 +2424,9 @@ class GPUModelRunner(LoRAModelRunnerMixin):
                                 from time import perf_counter_ns
                                 start_copy = perf_counter_ns()
                                 steps = getattr(self.speculator, '_residency_features', None)
-                                if steps is not None and len(steps) == 2:
+                                if hasattr(tracker.observer, 'publish_gpu') and steps is not None and len(steps) == 2:
+                                    tracker.observer.publish_gpu(identity, steps)
+                                elif steps is not None and len(steps) == 2:
                                     with xt.scope('ridge.feature_conversion', __name__):
                                         features = torch.stack(steps, dim=0)[:, row].float().cpu().numpy()
                                     copy_ns = perf_counter_ns()-start_copy

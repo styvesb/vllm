@@ -199,6 +199,9 @@ class TargetDependentARSpeculator(DraftModelSpeculator):
             and self.method == 'eagle3' and not dummy_run and not is_profile
             and num_speculative_tokens == 2 and input_batch.num_reqs == 1) else None
         self._residency_capture_enqueue_ns = 0
+        callback = getattr(self, '_live_predictor', None)
+        if callback is not None:
+            callback.start_draft(input_batch, dummy_run or is_profile)
         num_reqs = input_batch.num_reqs
         if num_speculative_tokens is None:
             num_speculative_tokens = self.num_speculative_steps
@@ -474,6 +477,8 @@ class TargetDependentARSpeculator(DraftModelSpeculator):
             )
 
         sample_hidden_states = last_hidden_states[last_token_indices]
+        if getattr(self, '_live_predictor', None) is not None:
+            self._live_predictor.draft_state(0, sample_hidden_states)
         if getattr(self, '_residency_features', None) is not None:
             from time import perf_counter_ns
             capture_start = perf_counter_ns()
@@ -663,6 +668,8 @@ class TargetDependentARSpeculator(DraftModelSpeculator):
 
         # Sample the draft tokens.
         sample_hidden_states = last_hidden_states[:num_reqs]
+        if getattr(self, '_live_predictor', None) is not None:
+            self._live_predictor.draft_state(1, sample_hidden_states)
         sample_src_positions = self.sample_src_positions[:num_reqs]
         if getattr(self, '_residency_features', None) is not None:
             from time import perf_counter_ns
